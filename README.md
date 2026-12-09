@@ -2,7 +2,7 @@
 
 # dsh-skills-mcp-manager
 
-**在 DSH 的设置面板里管理「技能」与「MCP 服务器」——全局 / 项目级分层，改完即生效**
+**技能接着用，工具跟项目走**
 
 [![DSH](https://img.shields.io/badge/DSH-0.2.0--rc.2%20实测-4c6ef5)](https://github.com/zx2021210538/dsh-skills-mcp-manager/releases)
 [![license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -12,6 +12,16 @@
 [![runtime deps](https://img.shields.io/badge/运行时依赖-0-8a8f99)](#工作原理)
 
 </div>
+
+你已经给 Claude Code 配好了 PR 审查技能，换到 DSH 可以接着用。在「设置 → Skills & MCP」打开对应来源就行。Windows 上，如果两个来源通过 Junction 指向同一份技能，DSH 只列一次；关掉其中一个来源，另一个仍可用。
+
+工具也能按项目配：写文档时让 DSH 用站内搜索，切到 Python 项目，这个搜索工具就收起来了。设为全局的常用工具，两边都能用。
+
+一个 GitHub MCP 里有很多工具？如果这次只想查 Issue，就勾上查看、列表和搜索。其他动作不会出现在这台服务器给模型的工具列表里。
+
+![DSH 功能演示：接着用旧技能、按项目加载 MCP、只留要用的 GitHub 工具](docs/images/skills-mcp-market-demo.gif)
+
+<sub>前两段是使用场景示意，最后一段是插件界面，使用示例数据。</sub>
 
 ---
 
