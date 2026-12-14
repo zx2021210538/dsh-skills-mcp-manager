@@ -244,8 +244,16 @@ export function installShadow(ctx, decide, log, observe) {
 export function liveToolNames(ctx) {
   try {
     const view = ctx.get?.('tools')
-    if (view === null || view === undefined || typeof view.schemas !== 'function') return []
-    const schemas = view.schemas()
+    if (view === null || view === undefined) return []
+    /**
+     * DSH 0.3.0 的 dsh-tools 重构移除了 `schemas()`，等价读取是 `getAll()`；旧 DSH 只有
+     * `schemas()`。这里只是诊断用途，两个都没有就返回空表，不影响过滤本身。
+     */
+    const read = typeof view.getAll === 'function'
+      ? () => view.getAll()
+      : (typeof view.schemas === 'function' ? () => view.schemas() : null)
+    if (read === null) return []
+    const schemas = read()
     return Array.isArray(schemas) ? schemas.map((schema) => schema?.name).filter((n) => typeof n === 'string') : []
   } catch {
     return []

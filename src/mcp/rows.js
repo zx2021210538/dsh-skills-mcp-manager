@@ -41,6 +41,7 @@
  * last write win in a predictable way.
  */
 import { NAME } from '../identity.js'
+import { requestRejection } from '../web/requestRejection.js'
 
 export const ROWS_PATH = `/${NAME}/rows`
 
@@ -81,7 +82,7 @@ export function registerRowRoute(ctx, { schema, apply }) {
     kind: 'exact',
     path: ROWS_PATH,
     handler: async (req, res) => {
-      const rejection = ctx.connection.requestRejection(req)
+      const rejection = requestRejection(ctx, req)
       if (rejection !== undefined) {
         res.statusCode = rejection
         res.end()

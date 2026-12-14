@@ -24,6 +24,7 @@
  */
 import { NAME } from '../identity.js'
 import { errorResponse } from '../errors/codes.js'
+import { requestRejection } from '../web/requestRejection.js'
 
 /** 请求体上限（服务器名列表，几百字节足够）。 */
 const MAX_BODY = 16 * 1024
@@ -39,7 +40,7 @@ export function registerToolsSyncRoute(ctx, { sync }) {
     kind: 'exact',
     path: TOOLS_SYNC_PATH,
     handler: async (req, res) => {
-      const rejection = ctx.connection.requestRejection(req)
+      const rejection = requestRejection(ctx, req)
       if (rejection !== undefined) {
         res.statusCode = rejection
         res.end()

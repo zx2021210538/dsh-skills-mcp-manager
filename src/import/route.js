@@ -11,6 +11,7 @@
  * gone; the patch only holds the panel's durable preferences now.
  */
 import { NAME } from '../identity.js'
+import { requestRejection } from '../web/requestRejection.js'
 
 export const IMPORT_PATH = `/${NAME}/import`
 
@@ -49,7 +50,7 @@ export function registerImportRoute(ctx, { schema, scan }) {
     kind: 'exact',
     path: IMPORT_PATH,
     handler: async (req, res) => {
-      const rejection = ctx.connection.requestRejection(req)
+      const rejection = requestRejection(ctx, req)
       if (rejection !== undefined) {
         res.statusCode = rejection
         res.end()

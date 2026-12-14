@@ -14,6 +14,7 @@
  * treatment as the row route.
  */
 import { NAME } from '../identity.js'
+import { requestRejection } from '../web/requestRejection.js'
 
 export const RECONNECT_PATH = `/${NAME}/reconnect`
 
@@ -53,7 +54,7 @@ export function registerReconnectRoute(ctx, { schema, run }) {
     kind: 'exact',
     path: RECONNECT_PATH,
     handler: async (req, res) => {
-      const rejection = ctx.connection.requestRejection(req)
+      const rejection = requestRejection(ctx, req)
       if (rejection !== undefined) {
         res.statusCode = rejection
         res.end()

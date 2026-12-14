@@ -414,6 +414,8 @@ test('callback：路由路径带插件前缀，且只接受 GET', async (t) => {
   assert.equal(ctx.routes[0].kind, 'exact')
   assert.equal(ctx.routes[0].path, CALLBACK_PATH)
   assert.match(CALLBACK_PATH, /^\/dsh-skills-mcp-manager\/oauth\/callback$/)
+  // 0.2.2-rc.2 起路由默认 auth: 'required'；OAuth 回调来自授权服务器的浏览器跳转，必须显式匿名。
+  assert.equal(ctx.routes[0].auth, 'anonymous')
 
   const posted = await callRoute(ctx.routes[0], { method: 'POST', url: `${CALLBACK_PATH}?code=c&state=s` })
   assert.equal(posted.statusCode, 405)

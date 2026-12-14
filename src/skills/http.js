@@ -6,10 +6,12 @@
  * 那时一条路由比另一条松，而这种差异没人会注意到。所以只有这一份。
  *
  * 三条规则：
- *   · `connection.requestRejection` 先跑（它挡的是跨站来源）；
+ *   · 旧 DSH 的 `connection.requestRejection` 先跑（它挡的是跨站来源）；DSH 0.2.2-rc.2 起
+ *     该方法被移除，准入交给 `webServer` 的 `auth` 策略（默认 required），这一条自动跳过；
  *   · 只接受 POST —— GET 永远不该走到写路径；
  *   · 必须 `application/json` —— 跨站 HTML 表单发不出这个类型。
  */
+import { requestRejection } from '../web/requestRejection.js'
 
 /** 请求体上限。技能正文是文本，256 KB 已经很宽松。 */
 export const MAX_BODY = 256 * 1024
@@ -53,7 +55,7 @@ export function sendJson(res, status, payload) {
  * @returns `true` when the request may proceed; `false` when this function already answered.
  */
 export function guardWrite(ctx, req, res) {
-  const rejection = ctx.connection.requestRejection(req)
+  const rejection = requestRejection(ctx, req)
   if (rejection !== undefined) {
     res.statusCode = rejection
     res.end()

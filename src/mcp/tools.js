@@ -5,7 +5,13 @@
  * `mcp__<serverName>__<rawName>`, so that registry — not a second connection — is
  * the source of truth for "what did this server actually connect with". A Loader
  * row is mounted by the harness in the root scope, which carries no scope tag, so
- * the unscoped `schemas()` view is exactly where its tools land.
+ * the unscoped reading is exactly where its tools land.
+ *
+ * ## DSH 0.3.0 的注册表接口
+ *
+ * `dsh-tools` 在 0.3.0 的重构里移除了 `ctx.tools.schemas(scope)`，等价读取改成
+ * `getAll(scope)`（返回 `ToolDefinition[]`，同样带 `name` / `description`）。旧 DSH 只有
+ * `schemas`。这里两个都认：`getAll` 优先，其次 `schemas`，两个都没有才报 `api-missing`。
  *
  * Failure is reported as a *reason*, not as a bare empty result. "The registry is
  * unreachable" and "this server exposes nothing" look identical in the UI if the
@@ -23,11 +29,11 @@ export const TOOL_READ_REASONS = {
   lookupFailed: 'lookup-failed',
   /** The tools service is not mounted in this profile at all. */
   serviceMissing: 'service-missing',
-  /** The service exists but exposes no `schemas()` (an older or different build). */
+  /** The service exists but exposes no `getAll()` / `schemas()` (an older or different build). */
   apiMissing: 'api-missing',
-  /** `schemas()` threw — typically a visible tool whose parameters are not JSON. */
+  /** The read threw — typically a visible tool whose parameters are not JSON, or a name with several definitions. */
   readFailed: 'read-failed',
-  /** `schemas()` returned something that is not an array. */
+  /** The read returned something that is not an array. */
   badShape: 'bad-shape',
 }
 
@@ -35,7 +41,7 @@ export const TOOL_READ_REASONS = {
 const REASON_TEXT = {
   [TOOL_READ_REASONS.lookupFailed]: '无法访问工具服务（cordis 服务尚未注入）',
   [TOOL_READ_REASONS.serviceMissing]: '当前配置里没有工具注册表（dsh-tools 未挂载）',
-  [TOOL_READ_REASONS.apiMissing]: '工具注册表版本过旧，没有 schemas() 接口',
+  [TOOL_READ_REASONS.apiMissing]: '工具注册表版本过旧，缺少可读的工具清单接口（getAll / schemas）',
   [TOOL_READ_REASONS.readFailed]: '读取工具注册表出错',
   [TOOL_READ_REASONS.badShape]: '工具注册表返回了意外的数据形状',
 }
@@ -92,7 +98,7 @@ export function toolReasonText(reason) {
  * ## Why a scope is needed
  *
  * `tools.register()` files a definition under **the registering context's scope**, and
- * `schemas()` reads the **global** view when called without one. A `mcp-client` row the
+ * the unscoped read is the **global** view. A `mcp-client` row the
  * Loader mounts at the root registers globally, so the unscoped read sees it. A *project*
  * server is mounted by this plugin into an agent's scope (see `src/project/mount.js`), so
  * its tools live in that agent's layer and are simply **absent** from the global view.
@@ -121,17 +127,25 @@ export function toolsByServer(ctx, serverNames, scope = undefined) {
   if (registry === null || registry === undefined) {
     return { ok: false, reason: TOOL_READ_REASONS.serviceMissing, detail: '' }
   }
-  if (typeof registry.schemas !== 'function') {
+  /**
+   * 0.3.0 起 `schemas(scope)` 被移除，等价读取是 `getAll(scope)`（ToolDefinition[] 带
+   * name/description）。旧 DSH 只有 `schemas`，所以按「getAll 优先、schemas 其次」取。
+   */
+  const read = typeof registry.getAll === 'function'
+    ? (view) => registry.getAll(view)
+    : (typeof registry.schemas === 'function' ? (view) => registry.schemas(view) : null)
+  if (read === null) {
     return { ok: false, reason: TOOL_READ_REASONS.apiMissing, detail: '' }
   }
   let schemas = null
   try {
-    // One argument either way: `schemas(undefined)` and `schemas()` are the same call, and
+    // One argument either way: `read(undefined)` and `read()` are the same call, and
     // keeping the shape uniform means the scoped form cannot silently degrade to the global
     // one through a forgotten branch.
-    schemas = registry.schemas(scope)
+    schemas = read(scope)
   } catch (error) {
-    // `schemas()` throws when any visible tool's parameters are not lossless JSON.
+    // `getAll()` throws when a name has several definitions; `schemas()` when any visible
+    // tool's parameters are not lossless JSON.
     const detail = String(error?.message ?? error)
     ctx.logger?.warn?.('dsh-skills-mcp-manager: cannot read the tool registry: %s', detail)
     return { ok: false, reason: TOOL_READ_REASONS.readFailed, detail }

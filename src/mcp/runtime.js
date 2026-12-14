@@ -1,5 +1,6 @@
 /** Read-only runtime transport. Uses the same request guard as built-in Host routes. */
 import { NAME } from '../identity.js'
+import { requestRejection } from '../web/requestRejection.js'
 export const RUNTIME_PATH = `/${NAME}/runtime`
 
 export function registerRuntimeRoute(ctx, readRuntime) {
@@ -7,7 +8,7 @@ export function registerRuntimeRoute(ctx, readRuntime) {
     kind: 'exact',
     path: RUNTIME_PATH,
     handler: async (req, res) => {
-      const rejection = ctx.connection.requestRejection(req)
+      const rejection = requestRejection(ctx, req)
       if (rejection !== undefined) {
         res.statusCode = rejection
         res.end()

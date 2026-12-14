@@ -1,5 +1,61 @@
 # Changelog
 
+## 0.6.10 — 适配 DSH 0.3.0-rc.1 / rc.2：Host 启动失败、路由 400、工具清单读不到（issue #5）
+
+> DSH Desktop `0.3.0-rc.1` 起，插件 0.6.9 能安装、显示启用，但 Host 初始化失败
+> （`fiberPhase: failed`，`cannot get property "root" without inject`）。这是三层叠加的不兼容：
+> (1) Cordis 4 的上下文 API；(2) Connection 的准入 API；(3) `dsh-tools` 的注册表接口。
+> 只修第一层，fiber 能活、路由还是全 400；再修第二层，MCP 卡片的工具区仍读不到。
+> 本版三层一起修，并**保留对旧 DSH（0.2.x）的兼容**。升级后需重启 DSH 让新 Host 生效。
+
+### 1. 不再读 `ctx.root`（fiber 启动失败）
+
+- Cordis 4（DSH 0.2.2-rc.2 起）用 `ctx[Context.root]`（`Symbol.for('cordis.root')`）取代
+  `ctx.root`；在插件 fiber 里读旧属性会抛 `cannot get property "root" without inject`。
+- 插件的 `rootScope` 心跳字段原先在 `apply` 末尾 `ctx.effect(() => tick())` 的同步首跳里求值，
+  于是异常发生在 apply 阶段 → 整条 fiber failed → 路由、技能 provider、项目级挂载全部回滚，
+  表现是「面板整页没有数据」。
+- 现在 `src/context-root.js` 的 `isScopedContext(ctx)` 只读 symbol；旧 Cordis 没有这个 symbol
+  就是 `false`（它只进心跳文件，不影响功能）。不再触碰旧 `ctx.root`。
+
+### 2. 路由准入：不再调用被移除的 `connection.requestRejection`
+
+- DSH 0.2.2-rc.2 起 Connection 移除了 `requestRejection`，准入改由 `webServer.register` 的
+  `auth` 策略（默认 `required`）决定。插件把它当所有 Host 路由的第一道守卫，0.3.0 上每条
+  路由都在 handler 里抛 `TypeError: ctx.connection.requestRejection is not a function`，
+  面板读到错误响应（表现为 HTTP 400、状态未知、Skills 全 0）。
+- 新增 `src/web/requestRejection.js` 兼容层：`requestRejection` 存在就照旧调用（旧 DSH 的
+  跨站检查不变），不存在就返回 `undefined`（新 DSH 已由 Host 准入）。9 处调用全部改走它。
+- OAuth 回调路由显式声明 `auth: 'anonymous'`（授权服务器跳转过来没有面板会话；旧 DSH 忽略
+  该字段）。其余路由保持默认的 `required`。
+
+### 3. 工具清单：`schemas(scope)` → `getAll(scope)`
+
+- 0.3.0 的 `dsh-tools` 重构移除了 `ctx.tools.schemas(scope)`，等价读取是 `getAll(scope)`
+  （返回 `ToolDefinition[]`，同样带 `name` / `description`）。
+- `toolsByServer()` 与 `liveToolNames()` 现在「`getAll` 优先、`schemas` 其次」，两者都没有才
+  报 `api-missing`。下游的分组/排序/最长前缀归属逻辑不变。
+
+### 4. 冒烟与测试补强：让这类问题下次能在本地冒烟里现形
+
+- 假 ctx 改成模拟 Cordis 4 的 Context Proxy：读未知字符串属性抛同款
+  `cannot get property "x" without inject`（普通对象字面量只会返回 undefined，所以 `ctx.root`
+  曾一路活到用户机器上才炸）。新增真实 Cordis 4 探测：确认旧 `ctx.root` 会抛、
+  `isScopedContext` 用 symbol 不抛。
+- 冒烟的 connection 桩改为 0.3.0 的真实形状（没有 `requestRejection`），并断言 OAuth 回调
+  路由的 `auth === 'anonymous'`、其余路由没有误声明匿名。
+- 新增 `test/contextRoot.test.mjs`、`test/web.requestRejection.test.mjs`；`tools.inventory`
+  与 `mcp.filter` 测试补了只有 `getAll()` 的注册表路径。
+
+### 验证
+
+- `npm test`：**783 项（778 通过 / 5 项按平台跳过 / 0 失败）**；`npm run build`、`npm run check:names`、`npm run gate` 通过。
+- Host 冒烟对两个运行时都通过：旧 `0.2.2-rc.3` 与当前 `0.3.0-rc.2`（真 Cordis 4 探测生效）。
+- 用解包出来的 0.3.0-rc.2 运行时起了一个临时 profile 的真实 `dsh web`（全新 `DSH_HOME`，装上本版）：
+  心跳文件是完整形状（含 `rootScope: true` / `migration` / `lastOp`，证明 tick 在跑、fiber
+  active）；带 token 换 cookie 后 `GET /dsh-skills-mcp-manager/runtime` 返回 200，`serverToolsError`
+  为空（`getAll()` 读取成功），技能治理快照正常；未认证访问返回 401。
+
 ## 0.6.9 — 条目级软链 / Junction 的技能也进面板
 
 > 0.6.8 修好了「同一份技能经根级别名出现在两个来源」；但**条目本身**是软链时（例如

@@ -37,6 +37,7 @@ import { registerSkillRoute } from './skills/route.js'
 import { registerSkillReadRoute } from './skills/read.js'
 import { governedSkills } from './skills/governance.js'
 import { modelViewOf } from './skills/modelView.js'
+import { isScopedContext } from './context-root.js'
 import { createGovernanceRegistrar, registerGovernanceProvider } from './skills/provider.js'
 import { registerGovernanceRoute } from './skills/governance-route.js'
 import { assignCategory, createCategory, deleteCategory, managerStatePath, readManagerState, renameCategory, setCategoryEnabled, setSkillEnabled, setSourceEnabled, writeManagerState } from './skills/state.js'
@@ -2750,7 +2751,8 @@ export function apply(ctx, config) {
         // Only the project tier is mounted by this plugin now: global rows are connected by
         // the Loader, so counting them here would double-count what the Loader already owns.
         mounted: mountedCount,
-        rootScope: Boolean(ctx.root && ctx.root !== ctx),
+        // Cordis 4：根上下文是 ctx[Context.root]（见 context-root.js）；绝不能读 ctx.root。
+        rootScope: isScopedContext(ctx),
         agents: [...agents.values()].map((entry) => ({ cwd: entry.cwd, mounted: stopsOf(entry).length })),
         migration: { ...serverMigrationState },
         discovery: discoveryInfo,

@@ -109,6 +109,12 @@ export function registerOAuthCallback(ctx, options = {}) {
     ctx.effect(() => ctx.webServer.register({
       kind: 'exact',
       path,
+      /**
+       * DSH 0.2.2-rc.2 起路由默认 `auth: 'required'`：OAuth 回调是授权服务器把浏览器
+       * 重定向回来的，没有面板的会话凭据，必须显式声明匿名（旧 DSH 没有这个字段，忽略）。
+       * 安全性由 state 随机值 + 授权码交换保证，与原来一致。
+       */
+      auth: 'anonymous',
       handler: async (req, res) => {
         let url
         try {

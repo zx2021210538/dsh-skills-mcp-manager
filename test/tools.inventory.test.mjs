@@ -1,7 +1,8 @@
 /**
  * toolsByServer：从 harness 工具注册表读出每个 MCP 服务器已注册的工具。
  *
- * 数据源是 `ctx.tools.schemas()`（MCP 客户端把工具注册成 `mcp__<server>__<tool>`）。
+ * 数据源是工具注册表（MCP 客户端把工具注册成 `mcp__<server>__<tool>`）。DSH 0.3.0 起读取接口
+ * 是 `getAll(scope)`（旧的 `schemas(scope)` 被移除），这里两条路径都要覆盖。
  * 重点覆盖**失败原因**：只返回「空」的话，「注册表读不到」与「该服务器没有工具」
  * 在界面上长得一样，而前者可操作、后者只是一个事实。
  */
@@ -208,3 +209,58 @@ test('mergeKnownTools：没有登记记录时原样返回注册表内容', () =>
   assert.deepEqual(mergeKnownTools(registered, null), registered)
 })
 
+
+// ── DSH 0.3.0：dsh-tools 移除 schemas()，改读 getAll() ──────────────────────────────
+
+test('DSH 0.3.0：注册表只有 getAll(scope) 时照样按服务器归组', () => {
+  const agent = { id: 'agent-getall' }
+  const seen = []
+  const registry = {
+    getAll(scope) {
+      seen.push(scope)
+      return scope === agent ? [{ name: 'mcp__gitnexus__search', description: 'Search the graph' }] : SCHEMAS
+    },
+  }
+  const ctx = { get: (n) => (n === 'tools' ? registry : undefined), logger: { warn() {} } }
+
+  const global = toolsByServer(ctx, ['context7', 'deepwiki'])
+  assert.equal(global.ok, true)
+  assert.equal(global.total, 4)
+  assert.deepEqual(global.servers[0].tools.map((t) => t.name), [
+    'mcp__context7__query-docs',
+    'mcp__context7__resolve-library-id',
+  ])
+  // 内置工具不算进任何服务器（getAll 返回的 ToolDefinition 同样混着内置工具）
+  assert.ok(!global.servers.flatMap((s) => s.tools.map((t) => t.name)).includes('read_file'))
+
+  // 作用域原样传给 getAll（项目级工具在 agent 自己的作用域视图里）
+  const scoped = toolsByServer(ctx, ['gitnexus'], agent)
+  assert.deepEqual(scoped.servers[0].tools.map((t) => t.name), ['mcp__gitnexus__search'])
+  assert.equal(seen[0], undefined)
+  assert.equal(seen[1], agent)
+})
+
+test('DSH 0.3.0：getAll 抛错 ⇒ read-failed；schemas 与 getAll 都没有 ⇒ api-missing', () => {
+  const throwing = { get: () => ({ getAll() { throw new Error('duplicate definitions for "x"') } }), logger: { warn() {} } }
+  const out = toolsByServer(throwing, ['a'])
+  assert.equal(out.reason, TOOL_READ_REASONS.readFailed)
+  assert.match(out.detail, /duplicate definitions/)
+  assert.equal(toolsByServer({ get: () => ({}) }, ['a']).reason, TOOL_READ_REASONS.apiMissing)
+})
+
+test('同时存在 getAll 与 schemas 时优先用 getAll（0.3.0 的新接口）', () => {
+  let getAllCalls = 0
+  let schemasCalls = 0
+  const registry = {
+    getAll() { getAllCalls += 1; return SCHEMAS },
+    schemas() { schemasCalls += 1; return [] },
+  }
+  const out = toolsByServer({ get: () => registry, logger: { warn() {} } }, ['context7'])
+  assert.equal(out.ok, true)
+  assert.equal(getAllCalls, 1)
+  assert.equal(schemasCalls, 0)
+  assert.deepEqual(out.servers[0].tools.map((t) => t.name), [
+    'mcp__context7__query-docs',
+    'mcp__context7__resolve-library-id',
+  ])
+})

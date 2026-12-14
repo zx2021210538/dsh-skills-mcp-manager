@@ -252,3 +252,14 @@ test('installShadow：观察者抛错时不影响过滤判定', () => {
   assert.deepEqual(ctx.get('tools').schemas().map((schema) => schema.name), ['mcp__x__y'])
 })
 
+
+test('liveToolNames：DSH 0.3.0 只有 getAll() 时照样能读；getAll 抛错只是空表', () => {
+  assert.deepEqual(liveToolNames({ get: () => ({ getAll: () => [{ name: 'a' }, { name: 'b' }] }) }), ['a', 'b'])
+  assert.deepEqual(liveToolNames({ get: () => ({}) }), [])
+  assert.deepEqual(liveToolNames({ get: () => ({ getAll: () => { throw new Error('x') } }) }), [])
+  // 两个接口都在时优先 getAll（新接口）
+  let schemasCalls = 0
+  const both = { getAll: () => [{ name: 'new' }], schemas: () => { schemasCalls += 1; return [{ name: 'old' }] } }
+  assert.deepEqual(liveToolNames({ get: () => both }), ['new'])
+  assert.equal(schemasCalls, 0)
+})

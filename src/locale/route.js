@@ -10,6 +10,7 @@
  */
 import { readFile } from 'node:fs/promises'
 import { NAME } from '../identity.js'
+import { requestRejection } from '../web/requestRejection.js'
 
 export const LOCALE_PATH = `/${NAME}/locale`
 
@@ -50,7 +51,7 @@ export function registerLocaleRoute(ctx) {
     kind: 'exact',
     path: LOCALE_PATH,
     handler: async (req, res) => {
-      const rejection = ctx.connection.requestRejection(req)
+      const rejection = requestRejection(ctx, req)
       if (rejection !== undefined) {
         res.statusCode = rejection
         res.end()

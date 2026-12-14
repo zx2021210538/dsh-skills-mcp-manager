@@ -144,6 +144,22 @@ agent cwd = /Users/joeson/Documents/other                 → 不命中
 已注册工作区时给注册表路径（MCP 作用域按前缀匹配），`currentWorkspaceRoot` 只在所有 live 会话
 归一化到同一个项目根时给根（技能写盘按 `projectRootOf` 归一化）；其余情况都留空。
 
+### DSH 0.3.0 的 API 兼容层（issue #5）
+
+DSH 0.3.0-rc.1 起（Cordis 4.2 + 0.2.2-rc.2 的 Connection 准入迁移 + `dsh-tools` 重构）有三层
+会依次把老插件打挂，修的时候要一起修：
+
+| 旧用法 | 新用法 | 落点 |
+|---|---|---|
+| `ctx.root` | `ctx[Context.root]`（`Symbol.for('cordis.root')`） | `src/context-root.js`：心跳的 `rootScope` 只读 symbol，不再碰旧属性 |
+| `ctx.connection.requestRejection(req)` | 路由 `auth` 策略（默认 `required`） | `src/web/requestRejection.js`：方法存在就调用（旧 DSH），不存在当已准入（新 DSH）；OAuth 回调 `auth: 'anonymous'` |
+| `ctx.tools.schemas(scope)` | `ctx.tools.getAll(scope)` | `mcp/tools.js` 的 `toolsByServer`、`mcp/filter.js` 的 `liveToolNames`：`getAll` 优先、`schemas` 其次 |
+
+为什么 `ctx.root` 特别致命：它在 `apply` 末尾 `ctx.effect(() => tick())` 的同步首跳里求值，Cordis 4
+的 Context Proxy 对未知字符串属性直接抛错 → apply 阶段异常 → 整条 fiber failed → 路由、provider
+全部回滚。冒烟里的假 ctx 是普通对象（读未知属性返回 undefined）所以一直没发现；现在假 ctx 用
+`Proxy` 模拟同样的抛错语义，并且额外用运行时自带的真 `Context` 探测一次。
+
 ## 项目级挂载的真机结论（2026-10-01 实测）
 
 - 心跳里每个命中项目的 agent 各自一条记录（`cwd` + `mounted`），互不共享 → **隔离成立**。

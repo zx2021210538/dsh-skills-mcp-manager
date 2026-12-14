@@ -37,6 +37,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parse, stringify } from 'yaml'
 import { RUNTIME_PATH } from '../src/mcp/runtime.js'
+import { isScopedContext } from '../src/context-root.js'
 import { ROWS_PATH } from '../src/mcp/rows.js'
 import { SKILLS_PATH } from '../src/skills/route.js'
 import { SKILL_READ_PATH } from '../src/skills/read.js'
@@ -459,7 +460,21 @@ try {
     getOrigin: () => 'http://127.0.0.1:3080',
     register: (route) => { routes.set(route.path, route); return noop },
   }
-  const ctx = {
+  /**
+   * 假 ctx 必须像 Cordis 4 的 Context Proxy 那样：读**未知的字符串属性**要抛
+   * `cannot get property "x" without inject`。普通对象字面量只会返回 undefined，于是
+   * issue #5 的 `ctx.root` 一路活到用户机器上才炸（fiber failed），冒烟全绿 —— 「按 DSH 的
+   * 方式加载」不能只是形状像，访问语义也得像。symbol（如 cordis.root）与已有属性照常返回。
+   */
+  const cordisLike = (target) => new Proxy(target, {
+    get(obj, prop, receiver) {
+      if (typeof prop === 'string' && !(prop in obj)) {
+        throw new Error(`cannot get property "${prop}" without inject`)
+      }
+      return Reflect.get(obj, prop, receiver)
+    },
+  })
+  const ctx = cordisLike({
     logger: { info: noop, warn: noop, error: (...args) => problems.push('host logger.error: ' + args.map(String).join(' ')) },
     get: (name) => {
       if (name === 'workspaceRegistry') {
@@ -490,12 +505,17 @@ try {
     effect: (fn) => { fn(); return noop },
     plugin: () => ({ dispose: noop }),
     on: () => noop,
-    inject: (names, cb) => cb({
+    inject: (names, cb) => cb(cordisLike({
       webServer,
       // Same resolver as the root context: `applyRowOp` finds the profile through
       // `ctx.get('profileContext')`, and the route handlers are handed *this* object.
       get: (name) => ctx.get(name),
-      connection: { requestRejection: () => undefined },
+      /**
+       * DSH 0.3.0 的真实 Connection：`requestRejection` 已被移除，准入改由 `webServer` 的
+       * auth 策略（默认 required）负责。假 ctx 也照这个形状来，这样「路由还去调
+       * requestRejection」会在冒烟里直接炸（issue #5 第二层）。
+       */
+      connection: {},
       skills: skillsService,
       logger: { warn: noop, info: noop, error: noop },
       effect: (fn) => { fn(); return noop },
@@ -507,8 +527,8 @@ try {
        * resurrected `settings.update` fails the smoke instead of quietly costing a round trip.
        */
       settings: { update: async () => { live.__updates += 1; return true } },
-    }),
-  }
+    })),
+  })
   /**
    * The only live settings field.
    *
@@ -525,6 +545,31 @@ try {
   }
 
   note(escaped === null, '没有异常逃逸出插件（' + (escaped ?? '干净') + '）')
+
+  /**
+   * 真 Cordis 行为核对：假 ctx 的 Proxy 只是模仿，这里用运行时自带的 cordis 确认
+   * （1）Cordis 4 里读未注入的 `ctx.root` 确实抛 `without inject`；
+   * （2）`ctx[Context.root]` 能读到根、且 `isScopedContext` 不抛（issue #5 第一层）。
+   * 旧 Cordis（没有 `Context.root` 静态 symbol）跳过这组检查。
+   */
+  const { Context } = await import('@deepseek-ai/cordis')
+  if (Context?.root !== undefined) {
+    const probe = { rootReadThrew: false, scoped: null }
+    await new Context().plugin({
+      name: 'smoke-root-probe',
+      apply(inner) {
+        try { void inner.root } catch (error) { probe.rootReadThrew = /without inject/.test(String(error?.message ?? error)) }
+        probe.scoped = isScopedContext(inner)
+      },
+    })
+    note(probe.rootReadThrew === true, '真 Cordis 4：读旧 ctx.root 会抛 without inject（假 ctx 用同款 Proxy 语义）')
+    note(probe.scoped === true, '真 Cordis 4：isScopedContext 用 ctx[Context.root] 得到 true 且不抛')
+  }
+
+  // DSH 0.2.2-rc.2 起路由默认 auth: 'required'：OAuth 回调必须显式匿名，其余面板路由走默认。
+  note(routes.get(CALLBACK_PATH)?.auth === 'anonymous', 'OAuth 回调路由显式声明 auth: anonymous')
+  note([...routes.values()].every((route) => route.path === CALLBACK_PATH || route.auth === undefined || route.auth === 'required'),
+    '其余面板路由保持默认的 required 准入（没有误声明匿名）')
 
   // ── Request helpers ───────────────────────────────────────────────────────────────────
   /**
