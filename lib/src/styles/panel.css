@@ -561,8 +561,10 @@ div[role='dialog']:has(.smp-skillDialogBody),
 .smp-ledgerReasons{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;margin-left:auto}
 
 /* 范围选择：分段控件（互斥两三项摊开，比下拉少一次点击，也不会有"这看不出是下拉"的问题）。 */
-.smp-segmented{display:inline-flex;align-self:flex-start;gap:2px;padding:2px;border-radius:9px;background:var(--dsw-alias-bg-module-platform)}
+.smp-segmented{display:inline-flex;flex-wrap:wrap;align-self:flex-start;gap:2px;padding:2px;border-radius:9px;background:var(--dsw-alias-bg-module-platform);min-width:0;max-width:min(100%,960px);box-sizing:border-box}
 .smp-segment{appearance:none;border:0;background:transparent;border-radius:7px;padding:4px 12px;font:inherit;font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary);cursor:pointer;white-space:nowrap}
+/* 只有范围选择条里的按钮有宽度上限并省略（完整路径在 title 上）；不要改全局 .smp-segment —— MCP 导入卡片用同名 class 做容器。 */
+.smp-segmented>button.smp-segment{display:block;width:auto;min-width:0;max-width:min(100%,18rem);box-sizing:border-box;overflow:hidden;text-overflow:ellipsis}
 .smp-segment:hover{color:var(--dsw-alias-label-primary)}
 .smp-segment[data-active=true]{background:var(--dsw-alias-bg-layer-1,#fff);color:var(--dsw-alias-label-primary);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.08)}
 

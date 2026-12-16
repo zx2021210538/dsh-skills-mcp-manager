@@ -100,3 +100,52 @@ test('无标记引用的规则已经删掉（死样式比没有样式更糟）',
     assert.equal(CSS.includes(dead), false, `${dead} 已无引用，应删除而不是留着`)
   }
 })
+
+/** 取某个选择器的**全部**规则体（同名选择器可能有多处，例如 .smp-segment 既是导入卡片容器又是范围条按钮）。 */
+function ruleBodies(selector) {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return [...CSS.matchAll(new RegExp(`${escaped}\\s*\\{([^}]*)\\}`, 'g'))].map((match) => match[1])
+}
+
+test('Skills 范围条：工作区多时在面板宽度内换行，长标签省略（issue #6）', () => {
+  /**
+   * 复现：登记的工作区一多，`.smp-segmented` 的 `inline-flex` 默认 nowrap，按钮排成一条
+   * 单行、一路顶出 960px 的内容列；按钮标签 `white-space:nowrap` 又没有宽度上限，
+   * 长路径让每个按钮更宽。这里钉住两条契约：范围条可换行且有宽度约束；范围条里的按钮
+   * 有宽度上限并单行省略（完整路径在 title 上）。
+   */
+  const bar = ruleBody('.smp-segmented')
+  assert.ok(bar !== null, '找不到 .smp-segmented 规则')
+  assert.match(bar, /flex-wrap\s*:\s*wrap/, '范围条必须允许换行，否则工作区多时会横向溢出')
+  assert.match(bar, /max-width\s*:\s*min\(100%,\s*960px\)/, '范围条宽度不能超过内容列')
+  assert.match(bar, /min-width\s*:\s*0/, 'flex 项要 min-width:0 才能在容器内收缩')
+  assert.match(bar, /box-sizing\s*:\s*border-box/)
+
+  const scopeButton = ruleBody('.smp-segmented>button.smp-segment')
+  assert.ok(scopeButton !== null, '找不到范围条按钮规则 .smp-segmented>button.smp-segment')
+  assert.match(scopeButton, /max-width\s*:\s*min\(100%,\s*18rem\)/, '单个按钮要有宽度上限')
+  assert.match(scopeButton, /min-width\s*:\s*0/)
+  assert.match(scopeButton, /overflow\s*:\s*hidden/)
+  assert.match(scopeButton, /text-overflow\s*:\s*ellipsis/)
+  assert.match(scopeButton, /display\s*:\s*block/, '按钮里的文字要能按块级溢出省略（flex 子项会 blockify）')
+
+  // 省略依赖截断容器上的 white-space:nowrap（这就是原来的 .smp-segment 规则）。
+  assert.ok(ruleBodies('.smp-segment').some((body) => /appearance\s*:\s*none/.test(body) && /white-space\s*:\s*nowrap/.test(body)),
+    '范围条按钮的 nowrap 规则应保留，否则省略号不生效')
+})
+
+test('MCP 导入卡片的 .smp-segment 容器没有被范围条按钮规则波及（issue #6 维护者备注）', () => {
+  /**
+   * `.smp-segment` 有两个身份：导入卡片里它是**容器**（`div > button`），范围条里它是
+   * **按钮**（`button.smp-segment`）。修复范围条只能动 `.smp-segmented>button.smp-segment`
+   * 这种带父级限定的选择器，不能给通用 `.smp-segment` 或 `.smp-segment>button` 加截断。
+   */
+  const container = ruleBodies('.smp-segment').find((body) => /align-items\s*:\s*center/.test(body))
+  assert.ok(container !== undefined, '找不到导入卡片的 .smp-segment 容器规则')
+  assert.equal(/overflow\s*:\s*hidden|text-overflow\s*:\s*ellipsis/.test(container), false, '容器规则不应被加上截断')
+  assert.equal(/flex-wrap\s*:\s*wrap/.test(container), false, '导入卡片按钮组不应被改成换行')
+  const importButton = ruleBody('.smp-segment>button')
+  assert.ok(importButton !== null, '找不到导入卡片的按钮规则 .smp-segment>button')
+  assert.equal(/overflow\s*:\s*hidden|text-overflow\s*:\s*ellipsis|max-width\s*:\s*min\(100%,\s*18rem\)/.test(importButton), false,
+    '导入卡片的按钮也不应被范围条规则波及')
+})

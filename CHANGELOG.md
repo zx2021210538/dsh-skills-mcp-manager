@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.6.11 — Skills 范围条：工作区多时换行、长标签省略（issue #6）
+
+> Skills 页「模型可见」总账条下面的范围选择条，登记的工作区一多就被排成一条单行、一路顶出 960px 内容列，右侧按钮被窗口边缘裁掉；单个按钮也没有宽度上限，长路径让按钮更宽。纯样式改动，不动任何选择逻辑。
+
+### 改动
+
+- `.smp-segmented` 增加 `flex-wrap: wrap; min-width: 0; max-width: min(100%, 960px); box-sizing: border-box` —— 与渲染代码注释里「工作区多时允许换行」的设计意图对齐。
+- 新增 `.smp-segmented > button.smp-segment` 规则：`display: block; width: auto; min-width: 0; max-width: min(100%, 18rem); box-sizing: border-box; overflow: hidden; text-overflow: ellipsis`；原有 `white-space: nowrap` 与按钮的 `title={path}` 保留，长名称/路径被省略时悬停仍可看全。
+- **不动通用的 `.smp-segment`**：MCP 导入卡片用同名 class 做容器（`.smp-segment > button` 是它的按钮组），新规则只作用于范围条里的按钮（带 `.smp-segmented` 父级限定）。
+- 不改工作区选择逻辑（嵌套目录导致显示完整路径的问题按 issue 里的建议另行处理）。
+
+### 验证
+
+- 新增样式回归测试（`test/styles.panel.test.mjs`）：钉住换行 / 宽度约束 / 单行省略，并确认 MCP 导入卡片的 `.smp-segment` 容器与 `.smp-segment>button` 未被波及。
+- 无头 Chrome 用面板同一份 CSS + 13 个按钮（含长中文、长路径）实测：1370×487 下排成 2 行、范围条宽 960、无横向溢出、3 个长标签省略、单按钮最宽 288px；360px 窗口下 4 行、仍无横向溢出。
+- `npm test`：**785 项（780 通过 / 5 项按平台跳过 / 0 失败）**；`npm run build`、`npm run check:names`、`npm run gate` 通过。
+
 ## 0.6.10 — 适配 DSH 0.3.0-rc.1 / rc.2：Host 启动失败、路由 400、工具清单读不到（issue #5）
 
 > DSH Desktop `0.3.0-rc.1` 起，插件 0.6.9 能安装、显示启用，但 Host 初始化失败
