@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.6.12 — Skills 范围条：单个按钮宽度上限收紧到 8rem
+
+> 0.6.11 把范围条里单个工作区按钮的 `max-width` 设为 `18rem`（288px）。在真实 DSH Web 里看还是偏宽：长路径按钮能占掉 960px 内容列的三成，把短按钮挤到后面几行。先后试了 `10rem`（160px）与 `8rem`（128px），最终定 **8rem**：同一组 13 个工作区从 3 行收到 2 行；长标签更早省略，完整路径仍通过 `title` 悬停可见。纯 CSS 改动，不动选择逻辑。
+
+### 改动
+
+- `.smp-segmented > button.smp-segment`：`max-width: min(100%, 18rem)` → `min(100%, 8rem)`；其余（`display: block; width: auto; min-width: 0; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis`、原有 `white-space: nowrap`、`title`）不变。
+- 同步更新样式回归测试断言。
+
+### 验证
+
+- `npm test`：**785 项（780 通过 / 5 项按平台跳过 / 0 失败）**；`npm run build`、`npm run check:names`、`npm run gate` 通过。
+- 真实 DSH Web（0.3.0-rc.2，临时 `DSH_HOME` / profile，13 个假工作区）：Skills 页 14 个范围按钮（全局 + 13 个工作区）在 1370×900 下排成 **2 行**，单按钮最大宽度 **128px**，13 个长标签被省略，横向溢出 0；标题 / 总账 / 范围条左边界同为 345px，范围条宽 960px。
+
 ## 0.6.11 — Skills 范围条：工作区多时换行、长标签省略（issue #6）
 
 > Skills 页「模型可见」总账条下面的范围选择条，登记的工作区一多就被排成一条单行、一路顶出 960px 内容列，右侧按钮被窗口边缘裁掉；单个按钮也没有宽度上限，长路径让按钮更宽。纯样式改动，不动任何选择逻辑。

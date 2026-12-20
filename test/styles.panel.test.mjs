@@ -123,7 +123,7 @@ test('Skills 范围条：工作区多时在面板宽度内换行，长标签省�
 
   const scopeButton = ruleBody('.smp-segmented>button.smp-segment')
   assert.ok(scopeButton !== null, '找不到范围条按钮规则 .smp-segmented>button.smp-segment')
-  assert.match(scopeButton, /max-width\s*:\s*min\(100%,\s*18rem\)/, '单个按钮要有宽度上限')
+  assert.match(scopeButton, /max-width\s*:\s*min\(100%,\s*8rem\)/, '单个按钮要有宽度上限（8rem：长路径与长名称均会省略，完整路径在 title 上）')
   assert.match(scopeButton, /min-width\s*:\s*0/)
   assert.match(scopeButton, /overflow\s*:\s*hidden/)
   assert.match(scopeButton, /text-overflow\s*:\s*ellipsis/)
@@ -146,6 +146,6 @@ test('MCP 导入卡片的 .smp-segment 容器没有被范围条按钮规则波�
   assert.equal(/flex-wrap\s*:\s*wrap/.test(container), false, '导入卡片按钮组不应被改成换行')
   const importButton = ruleBody('.smp-segment>button')
   assert.ok(importButton !== null, '找不到导入卡片的按钮规则 .smp-segment>button')
-  assert.equal(/overflow\s*:\s*hidden|text-overflow\s*:\s*ellipsis|max-width\s*:\s*min\(100%,\s*18rem\)/.test(importButton), false,
+  assert.equal(/overflow\s*:\s*hidden|text-overflow\s*:\s*ellipsis|max-width\s*:\s*min\(100%,\s*8rem\)/.test(importButton), false,
     '导入卡片的按钮也不应被范围条规则波及')
 })
