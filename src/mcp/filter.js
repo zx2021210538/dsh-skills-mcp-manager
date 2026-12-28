@@ -146,10 +146,15 @@ export function judge(name, rules, serverNames) {
  *   registration. Filtering drops a tool out of the registry, so anything that needs the
  *   server's *full* tool list (the panel's checkbox inventory) has to record it here —
  *   after the verdict there is no trace of the dropped tool left anywhere.
+ * @param track - optional `(definition, registered: boolean) => void`, called after a
+ *   registration was actually accepted by the tools service (`true`) and again when its
+ *   disposer releases it (`false`). Rejected registrations are never tracked. This is the
+ *   live-tool ledger the status badge counts, independent of which tool root a given agent
+ *   selects (a PTC root's `getAll(scope)` only exposes its program entry).
  * @returns `{ installed, restore, reason }`; `installed` is false when the service
  *   is absent or its `register` cannot be shadowed (a frozen or sealed provider).
  */
-export function installShadow(ctx, decide, log, observe) {
+export function installShadow(ctx, decide, log, observe, track) {
   let view = null
   try {
     view = ctx.get?.('tools') ?? null
@@ -204,7 +209,33 @@ export function installShadow(ctx, decide, log, observe) {
     // The forwarded call is deliberately outside the catch above: a duplicate-name
     // or reserved-name error from the registry belongs to the registry, and
     // swallowing it would turn a real conflict into a silent no-op.
-    if (verdict.admit) return original.call(this, definition)
+    if (verdict.admit) {
+      const disposer = original.call(this, definition)
+      if (typeof track === 'function' && typeof disposer === 'function') {
+        let counted = false
+        try {
+          track(definition, true)
+          counted = true
+        } catch (error) {
+          log?.warn?.(`dsh-skills-mcp-manager: registration tracker failed, continuing: ${String(error?.message ?? error)}`)
+        }
+        if (counted) {
+          let released = false
+          return () => {
+            if (!released) {
+              released = true
+              try {
+                track(definition, false)
+              } catch (error) {
+                log?.warn?.(`dsh-skills-mcp-manager: registration tracker failed on release, continuing: ${String(error?.message ?? error)}`)
+              }
+            }
+            return disposer()
+          }
+        }
+      }
+      return disposer
+    }
     // The caller keeps this disposer in a map and calls it on the next sync, so it
     // must exist and must be harmless: there is nothing to undo, and throwing here
     // would take down a re-sync.

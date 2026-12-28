@@ -38,6 +38,7 @@ import { registerSkillReadRoute } from './skills/read.js'
 import { governedSkills } from './skills/governance.js'
 import { modelViewOf } from './skills/modelView.js'
 import { isScopedContext } from './context-root.js'
+import { readWorkspaceScopes } from './workspaces.js'
 import { createGovernanceRegistrar, registerGovernanceProvider } from './skills/provider.js'
 import { registerGovernanceRoute } from './skills/governance-route.js'
 import { assignCategory, createCategory, deleteCategory, managerStatePath, readManagerState, renameCategory, setCategoryEnabled, setSkillEnabled, setSourceEnabled, writeManagerState } from './skills/state.js'
@@ -302,16 +303,16 @@ const fiberPhaseOf = (fiber) => {
 
 /** Keep the last rewrites so a bad edit is always recoverable. */
 
-/** Workspaces the registry knows, reduced to what the project picker needs. */
-function configuredWorkspaces(ctx) {
+/**
+ * Every directory of every registered workspace, as panel project scopes.
+ *
+ * DSH 0.4 的工作区拥有一个环境，目录在环境的 `resources` 里，一个工作区可以有多个目录。
+ * 面板的 MCP 作用域按目录前缀匹配，技能也写进具体目录，所以这里用目录作用域而不是
+ * 继续假设每个工作区只有一条 `path`。读取收口在 `workspaces.js`。
+ */
+function workspaceScopes(ctx) {
   try {
-    const registry = ctx.get?.('workspaceRegistry')
-    if (registry === undefined || registry === null || typeof registry.list !== 'function') return []
-    return JSON.parse(JSON.stringify(registry.list().map((workspace) => ({
-      id: String(workspace?.id ?? ''),
-      title: String(workspace?.title ?? ''),
-      path: String(workspace?.path ?? ''),
-    })).filter((workspace) => workspace.path !== '')))
+    return readWorkspaceScopes(ctx.get?.('workspaceRegistry'))
   } catch (error) {
     // Distinguish "no workspaces" from "the registry blew up".
     if (process.env.SMP_DEBUG) console.error('[dsh-skills-mcp-manager] workspace registry unavailable', error)
@@ -535,6 +536,14 @@ export function apply(ctx, config) {
    */
   const seenToolLeaves = new Map()
   /**
+   * 当前**真正注册在工具注册表里**的 MCP 工具（serverName → leaf → 仍在注册的副本数）。
+   *
+   * 只靠工具注册表读数算不出项目级服务器在 PTC 预设下的工具数：PTC 根的
+   * `getAll(agent)` 只暴露程序入口，不列出注册的 MCP 工具。注册时观察账本不受所选
+   * 根影响；同一工具可能被多个 agent 作用域各注册一次，所以按副本数记，释放一次减一。
+   */
+  const admittedToolLeaves = new Map()
+  /**
    * Server names the filter may speak for, cached.
    *
    * The judge runs once per tool registration, and reading the Loader's entries on
@@ -569,8 +578,35 @@ export function apply(ctx, config) {
         if (!alive.has(serverName)) seenToolLeaves.delete(serverName)
       }
     }
+    if (admittedToolLeaves.size > 0) {
+      const alive = new Set(filterServerNames)
+      for (const serverName of [...admittedToolLeaves.keys()]) {
+        if (!alive.has(serverName)) admittedToolLeaves.delete(serverName)
+      }
+    }
   }
   refreshFilterServers(readServers())
+  /** 记下放行成功的注册与它的释放，供状态徽标数“当前可用工具”而不依赖 agent 的根类型。 */
+  const trackRegistration = (definition, registered) => {
+    if (definition === null || definition === undefined) return
+    const match = matchServer(String(definition.name ?? ''), filterServerNames)
+    if (match === undefined) return
+    if (registered === true) {
+      let bucket = admittedToolLeaves.get(match.serverName)
+      if (bucket === undefined) {
+        bucket = new Map()
+        admittedToolLeaves.set(match.serverName, bucket)
+      }
+      bucket.set(match.leaf, (bucket.get(match.leaf) ?? 0) + 1)
+      return
+    }
+    const bucket = admittedToolLeaves.get(match.serverName)
+    if (bucket === undefined) return
+    const left = (bucket.get(match.leaf) ?? 0) - 1
+    if (left > 0) bucket.set(match.leaf, left)
+    else bucket.delete(match.leaf)
+    if (bucket.size === 0) admittedToolLeaves.delete(match.serverName)
+  }
   const shadow = installShadow(
     ctx,
     (name) => {
@@ -598,6 +634,7 @@ export function apply(ctx, config) {
       }
       bucket.set(match.leaf, String(definition.description ?? ''))
     },
+    trackRegistration,
   )
   filterState.installed = shadow.installed
   filterState.reason = shadow.reason
@@ -1392,7 +1429,7 @@ export function apply(ctx, config) {
   const governanceProjectRoots = () => {
     const dirs = []
     for (const entry of agents.values()) dirs.push(entry.cwd)
-    for (const workspace of configuredWorkspaces(ctx)) dirs.push(workspace.path)
+    for (const scope of workspaceScopes(ctx)) dirs.push(scope.path)
     // 去重与归一化只有一份规则：同一个仓库的多个工作区折叠成一个根，而不是按注册表条数重复扫。
     return distinctProjectRoots(dirs)
   }
@@ -1729,7 +1766,17 @@ export function apply(ctx, config) {
     const serverToolsError = inventory.ok
       ? { reason: '', detail: '' }
       : { reason: String(inventory.reason ?? ''), detail: String(inventory.detail ?? '') }
-    const toolCounts = new Map(serverTools.map((entry) => [entry.serverName, entry.tools.length]))
+    /**
+     * 状态徽标的“可用 N 个工具”必须数**真正注册成功的工具**，不能把被过滤器挡下的
+     * 也算进去。注册账本按服务器记录放行成功的注册与释放，独立于 agent 选择的根：
+     * PTC 根的 `getAll(agent)` 只有程序入口，旧算法会把项目级服务器错算成 0 个工具。
+     * 注册表读数仍保留给全局/未安装过滤器等场景（取两者较大值，正常 native 根下二者相等）。
+     */
+    const toolCounts = new Map(names.map((serverName) => {
+      const fromRegistry = byName.get(serverName)?.tools.length ?? 0
+      const fromRegistrations = admittedToolLeaves.get(serverName)?.size ?? 0
+      return [serverName, shadow.installed ? Math.max(fromRegistry, fromRegistrations) : fromRegistry]
+    }))
     const serverStatus = computeServerStatus({ rows: plain, entries: configuredServers(ctx), toolCounts })
 
     // The filter may only judge servers the panel can see; refresh the cached name set here
@@ -1765,24 +1812,25 @@ export function apply(ctx, config) {
     const spaces = (() => {
       const seen = new Set()
       const out = []
-      for (const workspace of configuredWorkspaces(ctx)) {
-        const raw = String(workspace?.path ?? '')
-        if (raw === '') continue
-        if (seen.has(raw)) continue
+      for (const scope of workspaceScopes(ctx)) {
+        const raw = String(scope?.path ?? '')
+        if (raw === '' || seen.has(raw)) continue
         seen.add(raw)
         /**
-         * 两个字段各有用途，**不能互相替代**：
+         * 一个工作区环境里的目录各自成为一条作用域：
          *
-         *   · `path` 保留注册表原值 —— MCP 的「作用域」下拉要能选到仓库子目录
-         *     （`packages/web` 的项目级服务器只应对那一个子目录生效）；
+         *   · `path` 是目录本身（主目录或附加目录）—— MCP 的「作用域」按路径前缀匹配，
+         *     `packages/web` 这样的目录作用域只应对那个子目录生效；
          *   · `root` 是技能写盘/扫描实际用的项目根（`projectRootOf` 归一化），技能相关的
          *     落点与展示都用它，否则「将写入 …」与真实位置不一致。
          *
-         * 之前为了修后者把 `path` 也换成 root 并按 root 去重，副作用是子目录作用域消失、
-         * 同仓库两个工作区被合并 —— 两者都是真实用法，所以改成"两个字段并存"。
+         * 同仓库的多个目录都保留自己的 MCP 作用域；技能下拉再按 `root` 去重。
          */
         const root = projectRootOf(raw) || raw
-        out.push({ ...workspace, path: raw, root, agentsSkillsDir: join(root, '.agents', 'skills') })
+        out.push({
+          id: scope.id, title: scope.title, workspaceTitle: scope.workspaceTitle,
+          path: raw, primary: scope.primary === true, root, agentsSkillsDir: join(root, '.agents', 'skills'),
+        })
       }
       return out
     })()
@@ -1795,8 +1843,8 @@ export function apply(ctx, config) {
      * 技能写进了别的工作区），而且完全没有提示。
      *
      * 现在只在**能确定**时给值：
-     *   · `currentWorkspace` —— 所有 live cwd 覆盖到同一个已注册工作区时，用它的**注册表
-     *     路径**（MCP 作用域按路径前缀匹配，必须用路径而不是 Git 根）；
+     *   · `currentWorkspace` —— 所有 live cwd 覆盖到同一个已登记工作区的目录作用域时，用
+     *     那个**目录的路径**（MCP 作用域按路径前缀匹配，必须用路径而不是 Git 根）；
      *   · `currentWorkspaceRoot` —— 所有 live cwd 归一化到同一个项目根时，用那个根（技能
      *     按 `projectRootOf` 落盘，对话框「将写入 …」要展示同一个根）。
      *
@@ -2282,7 +2330,7 @@ export function apply(ctx, config) {
       try {
         const extra = []
         for (const agent of agents.values()) extra.push(projectRootOf(agent.cwd))
-        for (const workspace of configuredWorkspaces(ctx)) extra.push(projectRootOf(String(workspace?.path ?? workspace?.dir ?? '')))
+        for (const scope of workspaceScopes(ctx)) extra.push(projectRootOf(String(scope?.path ?? '')))
         const scopes = discoveredSkills.map((entry) => entry.scope).filter((scope) => typeof scope === 'string' && scope !== '' && scope !== 'global')
         const nextRoots = [...new Set([...scopes, ...extra])].filter((root) => typeof root === 'string' && root !== '')
         // `refreshDiscovered` 末尾会顺带刷新治理快照，所以一次重扫同时补上两份投影。

@@ -23,6 +23,14 @@ test('项目根去重只有一份规则（distinctProjectRoots）', () => {
     'governanceProjectRoots 必须用 roots.js 的去重/归一化，不能自己再写一套')
 })
 
+test('工作区读取只经过 workspaces.js，业务代码不再就地读旧 Workspace.path', () => {
+  assert.match(source, /readWorkspaceScopes\(ctx\.get\?\.\('workspaceRegistry'\)\)/,
+    '工作区字段翻译应收口在 readWorkspaceScopes，而不是散在 index.js 里')
+  assert.doesNotMatch(source, /workspace\?\.path/,
+    'DSH 0.4 的 Workspace 没有 path；业务代码不能再读取它')
+  assert.doesNotMatch(source, /function configuredWorkspaces/, '旧的工作区读取函数应已删除')
+})
+
 test('currentWorkspace 不再取第一个 live agent，并且同时发布项目根', () => {
   assert.doesNotMatch(source, /currentWorkspace:\s*cwds\[0\]/,
     '第一个 agent 只是创建顺序，不是用户正在看的会话')

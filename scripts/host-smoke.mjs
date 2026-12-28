@@ -482,12 +482,35 @@ try {
          * 两个工作区：`/p/smoke` 是 live agent 的 cwd（MCP 项目级挂载用它），`stage` 是本次
          * 冒烟自己建的 Git 仓库（项目级技能写在这里）。它们让 `/runtime` 的
          * `currentWorkspace` / `currentWorkspaceRoot` 与 provider 过滤都能被真实驱动。
+         *
+         * DSH 0.4 的形状：工作区只带 `defaultEnvironmentId`，目录在环境的 `resources` 里。
+         * 不要再发回旧版 `{ id, title, path }`——那会让「工作区读取仍然适配旧形状」的
+         * 回归在冒烟里保持绿色。
          */
+        const environmentDirectories = new Map([
+          ['smoke-ws-env', '/p/smoke'],
+          ['smoke-stage-env', stage],
+        ])
+        const readEnvironmentDirectory = (id) => {
+          const directory = environmentDirectories.get(id)
+          if (directory === undefined) throw new Error(`unknown smoke environment: ${String(id)}`)
+          return directory
+        }
+        const timestamp = '2026-01-01T00:00:00.000Z'
         return {
           list: () => [
-            { id: 'smoke-ws', title: 'smoke', path: '/p/smoke' },
-            { id: 'smoke-stage', title: 'stage', path: stage },
+            { id: 'smoke-ws', title: 'smoke', defaultEnvironmentId: 'smoke-ws-env', sessionIds: [], createdAt: timestamp, updatedAt: timestamp },
+            { id: 'smoke-stage', title: 'stage', defaultEnvironmentId: 'smoke-stage-env', sessionIds: [], createdAt: timestamp, updatedAt: timestamp },
           ],
+          environments: {
+            mainDirectory: (id) => readEnvironmentDirectory(id),
+            require: (id) => ({
+              id,
+              resources: [{ kind: 'dir', path: readEnvironmentDirectory(id) }],
+              createdAt: timestamp,
+              updatedAt: timestamp,
+            }),
+          },
         }
       }
       if (name === 'tools') return toolsService
@@ -1165,6 +1188,10 @@ try {
    * 又让 MCP 作用域拿到 Git 根而不是工作区路径。
    */
   const workspaceRuntime = await readRuntime()
+  note(Array.isArray(workspaceRuntime.workspaces) && workspaceRuntime.workspaces.length === 2,
+    `工作区目录作用域从环境读取完整（收到 ${JSON.stringify(workspaceRuntime.workspaces?.map((scope) => scope.path))}）`)
+  note(workspaceRuntime.workspaces?.find((scope) => scope.id === 'smoke-stage')?.path === stage,
+    '第二个工作区的环境目录进入 /runtime.workspaces')
   note(workspaceRuntime.currentWorkspace === '/p/smoke',
     `currentWorkspace 是 live 会话的注册表路径（收到 ${JSON.stringify(workspaceRuntime.currentWorkspace)}）`)
   note(workspaceRuntime.currentWorkspaceRoot === resolve('/p/smoke'),

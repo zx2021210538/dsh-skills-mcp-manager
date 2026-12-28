@@ -252,6 +252,40 @@ test('installShadow：观察者抛错时不影响过滤判定', () => {
   assert.deepEqual(ctx.get('tools').schemas().map((schema) => schema.name), ['mcp__x__y'])
 })
 
+test('installShadow：只追踪真正放行的注册，disposer 释放时各通知一次', () => {
+  const { ctx, registered } = fakeCtx()
+  const events = []
+  const decide = (name) => ({ admit: name !== 'mcp__x__drop', reason: '' })
+  const shadow = installShadow(ctx, decide, { warn() {} }, undefined, (definition, admitted) => {
+    events.push([definition.name, admitted])
+  })
+  assert.equal(shadow.installed, true)
+
+  const dispose = ctx.get('tools').register({ name: 'mcp__x__keep' })
+  ctx.get('tools').register({ name: 'mcp__x__drop' })
+  assert.deepEqual(events, [['mcp__x__keep', true]], '被挡下的注册不应进入“当前可用”账本')
+  assert.deepEqual(registered, ['mcp__x__keep'])
+
+  dispose()
+  dispose()
+  assert.deepEqual(events, [['mcp__x__keep', true], ['mcp__x__keep', false]],
+    '重复调用 disposer 只能扣减一次；释放后状态徽标的工具数应归零')
+})
+
+test('installShadow：追踪器抛错不影响放行注册与原始 disposer', () => {
+  const { ctx, registered } = fakeCtx()
+  const warnings = []
+  const shadow = installShadow(ctx, () => ({ admit: true, reason: '' }), { warn: (message) => warnings.push(message) }, undefined, () => {
+    throw new Error('tracker boom')
+  })
+  const dispose = ctx.get('tools').register({ name: 'mcp__x__y' })
+  assert.deepEqual(registered, ['mcp__x__y'])
+  assert.equal(typeof dispose, 'function')
+  assert.doesNotThrow(() => dispose())
+  assert.equal(warnings.length, 1)
+  assert.match(warnings[0], /registration tracker failed/)
+})
+
 
 test('liveToolNames：DSH 0.3.0 只有 getAll() 时照样能读；getAll 抛错只是空表', () => {
   assert.deepEqual(liveToolNames({ get: () => ({ getAll: () => [{ name: 'a' }, { name: 'b' }] }) }), ['a', 'b'])

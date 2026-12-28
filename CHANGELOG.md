@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.7.0 — 只支持 DSH 0.4：工作区改用环境目录模型，PTC 工具数改用注册账本
+
+> 破坏性变更：`engines.dsh` 从 `>=0.2.0-0` 收紧为 `^0.4.0-rc.1`，不再支持 DSH 0.2 / 0.3。升级后需重启 DSH 让新 Host 生效。
+
+### 改动
+
+- **工作区按环境里的目录展开。** DSH 0.4 的 `Workspace` 不再有 `path`，目录属于 `defaultEnvironmentId` 指向的环境。新增 `src/workspaces.js` 作为唯一读取 `workspaceRegistry` 的边界：对每个工作区读取 `environments.mainDirectory` 与环境的 `resources`，把每个目录展开成一条项目作用域；主目录沿用工作区标题，附加目录显示为 `标题 · 目录名`。`/runtime.workspaces`、技能扫描/写盘根、治理快照都使用这份目录作用域，因此一个工作区有多个目录时每个目录都能作为 MCP 作用域与技能落点。坏环境只跳过自己，不拖垮整张列表。
+- 删除了旧的 `Workspace.path` 读取与 `configuredWorkspaces()`，不再保留旧 DSH 兼容分支。
+- **PTC 预设下项目级 MCP 服务器的工具数不再读错。** 状态徽标的工具数改由工具注册账本维护：过滤器放行一个注册时加一笔，原始 disposer 释放时减一笔（同一工具在多个 agent 作用域注册按副本计数）。不再依赖 `ctx.tools.getAll(agent)` 的根视图——PTC 根只暴露程序入口，会把已连接的服务器错算成 0 个工具。工具清单本身继续来自“服务器报过什么”的账本 ∪ 注册表视图。
+- 冒烟夹具与 `scripts/host-smoke.mjs` 的假 `workspaceRegistry` 改为 0.4 的 `defaultEnvironmentId + environments` 形状，并新增目录作用域断言；`test/workspace.scopes.test.mjs` 覆盖单目录、多目录、空标题、重复目录、坏环境与非数组/抛错的 registry。
+
+### 验证
+
+- `npm test`：**795 项（790 通过 / 5 项按平台跳过 / 0 失败）**。
+- `npm run smoke`（DSH 0.4.0-rc.1 解包运行时，`DSH_APP_NODE_MODULES` 指向实际 0.4.0-rc.1 包）：Host 冒烟通过，包含工作区目录作用域、`currentWorkspace` / `currentWorkspaceRoot`、工具过滤与 7 条路由。
+- `npm run build`、`npm run check`、`npm run check:names` 通过。
+
 ## 0.6.12 — Skills 范围条：单个按钮宽度上限收紧到 8rem
 
 > 0.6.11 把范围条里单个工作区按钮的 `max-width` 设为 `18rem`（288px）。在真实 DSH Web 里看还是偏宽：长路径按钮能占掉 960px 内容列的三成，把短按钮挤到后面几行。先后试了 `10rem`（160px）与 `8rem`（128px），最终定 **8rem**：同一组 13 个工作区从 3 行收到 2 行；长标签更早省略，完整路径仍通过 `title` 悬停可见。纯 CSS 改动，不动选择逻辑。

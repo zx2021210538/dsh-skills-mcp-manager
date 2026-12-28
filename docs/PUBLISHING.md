@@ -30,7 +30,7 @@
   "homepage": "https://github.com/zx2021210538/dsh-skills-mcp-manager#readme",
   "bugs": { "url": "https://github.com/zx2021210538/dsh-skills-mcp-manager/issues" },
   "dsh": { "bundle": { "patch": "./cordis.patch.yml" }, "client": { "platform": "web", "immediately": true, "inject": ["…"] } },
-  "engines": { "node": ">=20", "dsh": ">=0.2.0-0" },
+  "engines": { "node": ">=20", "dsh": "^0.4.0-rc.1" },
   "files": ["dist", "lib/client.js", "lib/locale", "cordis.patch.yml", "icon.svg", "locale", "README.md", "FORK.md", "CHANGELOG.md", "LICENSE"],
   "publishConfig": { "access": "public" }
 }

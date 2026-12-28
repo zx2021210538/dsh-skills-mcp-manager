@@ -4,7 +4,7 @@
 
 **技能接着用，工具跟项目走**
 
-[![DSH](https://img.shields.io/badge/DSH-0.2.0--rc.2%20实测-4c6ef5)](https://github.com/zx2021210538/dsh-skills-mcp-manager/releases)
+[![DSH](https://img.shields.io/badge/DSH-0.4.0--rc.1%20实测-4c6ef5)](https://github.com/zx2021210538/dsh-skills-mcp-manager/releases)
 [![license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![npm](https://img.shields.io/npm/v/dsh-skills-mcp-manager)](https://www.npmjs.com/package/dsh-skills-mcp-manager)
 [![ci](https://github.com/zx2021210538/dsh-skills-mcp-manager/actions/workflows/ci.yml/badge.svg)](https://github.com/zx2021210538/dsh-skills-mcp-manager/actions/workflows/ci.yml)
@@ -89,7 +89,7 @@ DSH 插件：把 **Skills** 与 **MCP** 的管理搬进 **设置 → Skills & MC
 ## 安装
 
 本插件装进 DSH 的某个 profile（`$DSH_HOME/profiles/<name>`），Host 半在 harness 进程里跑。
-兼容 DSH 0.2.0 起的旧版与 0.3.0-rc.1 / rc.2（Cordis 4 上下文、Connection 准入、`dsh-tools.getAll` 三层迁移已适配，见 0.6.10）。
+仅支持 DSH 0.4.0-rc.1 及以上 0.4.x（`engines.dsh: ^0.4.0-rc.1`）。从 0.7.0 起不再支持 DSH 0.2 / 0.3；工作区已按 DSH 0.4 的环境目录模型适配，一个工作区有多个目录时每个目录都可以作为 MCP 作用域与技能落点。
 
 ### 从 npm（一条命令）
 
@@ -104,7 +104,7 @@ dsh plugin --profile web add dsh-skills-mcp-manager
 ### 桌面端：设置 → 插件 → 安装本地包
 
 从 [Releases](https://github.com/zx2021210538/dsh-skills-mcp-manager/releases) 下载
-`dsh-skills-mcp-manager-0.6.12.tgz`，在 **设置 → 插件 → 安装本地包** 里选中它，然后**重启 DSH**。
+`dsh-skills-mcp-manager-0.7.0.tgz`，在 **设置 → 插件 → 安装本地包** 里选中它，然后**重启 DSH**。
 
 > `desktop` profile 由桌面应用独占，宿主 CLI 的 `dsh plugin --profile desktop` 会被直接拒绝。
 
@@ -113,11 +113,11 @@ dsh plugin --profile web add dsh-skills-mcp-manager
 ```bash
 # 装 GitHub Release 里预构建的包：
 dsh plugin --profile web add \
-  https://github.com/zx2021210538/dsh-skills-mcp-manager/releases/download/v0.6.12/dsh-skills-mcp-manager-0.6.12.tgz
+  https://github.com/zx2021210538/dsh-skills-mcp-manager/releases/download/v0.7.0/dsh-skills-mcp-manager-0.7.0.tgz
 
 # 或者用本机打出来的 tarball：
 npm pack
-dsh plugin --profile web add ./dsh-skills-mcp-manager-0.6.12.tgz
+dsh plugin --profile web add ./dsh-skills-mcp-manager-0.7.0.tgz
 ```
 
 **重启 DSH**，再刷新页面：**设置 → Skills & MCP**。

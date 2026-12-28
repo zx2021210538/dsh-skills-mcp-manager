@@ -141,8 +141,16 @@ agent cwd = /Users/joeson/Documents/other                 → 不命中
 供上面的分组使用。所以「面板看到的技能」与「模型能加载的技能」在软链场景下也是同一份。
 
 面板的「当前工作区」默认值同样不猜：`/runtime.currentWorkspace` 只在所有 live 会话覆盖到同一个
-已注册工作区时给注册表路径（MCP 作用域按前缀匹配），`currentWorkspaceRoot` 只在所有 live 会话
+已登记工作区的目录作用域时给那个目录的路径（MCP 作用域按前缀匹配），`currentWorkspaceRoot` 只在所有 live 会话
 归一化到同一个项目根时给根（技能写盘按 `projectRootOf` 归一化）；其余情况都留空。
+
+### DSH 0.4 的工作区模型（0.7.0 起）
+
+只支持 DSH 0.4.0-rc.1 及以上（`engines.dsh: ^0.4.0-rc.1`）。工作区不再自带 `path`，目录在
+`defaultEnvironmentId` 指向的 `environments.require(id).resources` 里；`src/workspaces.js` 是唯一读取
+`workspaceRegistry` 的模块，把每个目录展开成一条项目作用域（主目录沿用工作区标题，附加目录为
+`标题 · 目录名`），`index.js` 与客户端只消费这个模型。一个环境坏掉只跳过该工作区；不做旧版
+`Workspace.path` 兼容。
 
 ### DSH 0.3.0 的 API 兼容层（issue #5）
 
